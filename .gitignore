@@ -1,0 +1,8 @@
+testing/archive/
+library/.trash/
+.venv-whisperx/
+__pycache__/
+*.pyc
+.DS_Store
+library/*/original.m4a
+library/*/original.mp3

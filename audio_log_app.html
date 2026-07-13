@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>meditation transcript log</title>
+  <style>
+    html { height: 100%; }
+    body { box-sizing: border-box; height: 100vh; margin: 0; padding: 16px; overflow: hidden; font-family: system-ui, sans-serif; display: flex; flex-direction: column; }
+    button, input { font: inherit; }
+    a { color: #777; }
+    .mobile-nav { display: none; flex: 0 0 auto; gap: 12px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #ccc; }
+    .mobile-nav a { color: #777; text-decoration: underline; }
+    .mobile-nav a.active { color: #000; }
+    .shell { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 280px 1fr; gap: 24px; }
+    .topbar { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+    h1, h2 { font-size: 16px; margin: 0 0 8px; }
+    aside { min-height: 0; overflow: hidden; border-right: 1px solid #ccc; padding-right: 16px; display: flex; flex-direction: column; }
+    main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+    .dropzone { border: 1px dashed #999; padding: 10px; cursor: pointer; }
+    .dropzone.dragging { background: #eee; }
+    #fileInput { display: none; }
+    .search, audio { width: 100%; }
+    .search { margin: 12px 0; }
+    .library-actions { display: flex; gap: 8px; margin: -4px 0 8px; }
+    .library-actions a { color: #777; cursor: pointer; font-size: 13px; text-decoration: underline; }
+    .list { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 4px; padding-bottom: 12px; }
+    .item { text-align: left; background: none; border: 0; padding: 4px 0; cursor: pointer; }
+    .item.active { text-decoration: underline; }
+    .item-date { color: #777; font-size: 13px; margin-right: 0.45em; white-space: nowrap; }
+    .item-date.hidden { display: none; }
+    .status, .meta, .empty { color: #666; font-size: 13px; white-space: pre-wrap; }
+    .player { flex: 0 0 auto; background: white; padding-bottom: 10px; }
+    .player-title { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+    .player-title-date { color: #666; font-size: 13px; font-weight: 400; white-space: nowrap; }
+    .actions { display: none; gap: 8px; margin: 0 0 8px; }
+    .actions.visible { display: flex; }
+    .actions a, .settings-link { color: #777; cursor: pointer; text-decoration: underline; }
+    .settings-link { flex: 0 0 auto; margin-top: 12px; width: fit-content; }
+    #transcript { flex: 1 1 auto; min-height: 0; overflow: auto; max-width: 850px; padding-right: 12px; font-size: 18px; line-height: 1.65; }
+    #transcript p { margin: 0 0 1em; }
+    .timestamp { color: #777; cursor: pointer; font-size: 14px; margin-right: 0.45em; white-space: nowrap; }
+    .timestamp.hidden { display: none; }
+    .word { cursor: pointer; }
+    .word.active { background-color: #e8ddff !important; }
+    dialog { border: 1px solid #999; padding: 16px; }
+    .settings { display: grid; gap: 10px; }
+    .settings-actions { display: flex; justify-content: end; gap: 8px; }
+    .error { color: #b00020; }
+    @media (max-width: 780px) {
+      body { padding: 10px; }
+      .mobile-nav { display: flex; }
+      .shell { display: block; }
+      aside, main { height: 100%; }
+      aside { border-right: 0; padding: 0; }
+      body[data-mobile-screen="library"] main { display: none; }
+      body[data-mobile-screen="transcript"] aside { display: none; }
+    }
+  </style>
+</head>
+<body data-mobile-screen="library">
+  <nav class="mobile-nav">
+    <a id="mobileLibraryButton" class="active" href="#">[ library ]</a>
+    <a id="mobileTranscriptButton" href="#">[ transcript ]</a>
+  </nav>
+  <div class="shell">
+    <aside>
+      <div class="topbar">
+        <h1>meditation transcript log</h1>
+      </div>
+      <div id="dropzone" class="dropzone" role="button" tabindex="0">
+        <strong>drop audio or tap to upload</strong>
+        <span>m4a or mp3</span>
+        <input id="fileInput" type="file" accept=".m4a,.mp3,audio/mp4,audio/mpeg">
+      </div>
+      <div id="uploadStatus" class="status"></div>
+      <input id="search" class="search" type="search" placeholder="search transcripts">
+      <div class="library-actions">
+        <a id="dateToggleButton" href="#">[ hide dates ]</a>
+      </div>
+      <div id="items" class="list"></div>
+      <a id="settingsButton" class="settings-link" href="#">[ settings ]</a>
+    </aside>
+
+    <main>
+      <section class="player">
+        <h2 id="title" class="player-title"><span id="titleText">choose a transcript</span><span id="titleDate" class="player-title-date"></span></h2>
+        <div id="actions" class="actions">
+          <a id="renameButton" href="#">[ rename ]</a>
+          <a id="changeDateButton" href="#">[ change date ]</a>
+          <a id="deleteButton" href="#">[ delete ]</a>
+          <a id="copyButton" href="#">[ copy transcript ]</a>
+          <a id="timestampToggleButton" href="#">[ hide timestamps ]</a>
+        </div>
+        <audio id="audio" controls preload="metadata" hidden></audio>
+        <div id="detail" class="meta"></div>
+      </section>
+      <section id="transcript" class="empty">upload audio or choose an existing transcript.</section>
+    </main>
+  </div>
+
+  <dialog id="settingsDialog">
+    <form id="settingsForm" class="settings" method="dialog">
+      <h2>settings</h2>
+      <label>
+        paragraph break gap seconds
+        <input id="paragraphGapInput" type="number" min="0" step="0.5">
+      </label>
+      <div class="meta">phone url: <span id="phoneUrl">loading...</span></div>
+      <div class="meta">keyboard:
+- space play/pause
+- right/left +/-5s
+- k jump to highlighted word</div>
+      <div class="settings-actions">
+        <button value="cancel" type="button" id="settingsCancel">cancel</button>
+        <button value="save" type="submit">save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const uploadStatus = document.getElementById("uploadStatus");
+    const searchInput = document.getElementById("search");
+    const dateToggleButton = document.getElementById("dateToggleButton");
+    const itemsEl = document.getElementById("items");
+    const mobileLibraryButton = document.getElementById("mobileLibraryButton");
+    const mobileTranscriptButton = document.getElementById("mobileTranscriptButton");
+    const titleTextEl = document.getElementById("titleText");
+    const titleDateEl = document.getElementById("titleDate");
+    const actionsEl = document.getElementById("actions");
+    const renameButton = document.getElementById("renameButton");
+    const changeDateButton = document.getElementById("changeDateButton");
+    const deleteButton = document.getElementById("deleteButton");
+    const copyButton = document.getElementById("copyButton");
+    const timestampToggleButton = document.getElementById("timestampToggleButton");
+    const detailEl = document.getElementById("detail");
+    const transcriptEl = document.getElementById("transcript");
+    const audio = document.getElementById("audio");
+    const settingsButton = document.getElementById("settingsButton");
+    const settingsDialog = document.getElementById("settingsDialog");
+    const settingsForm = document.getElementById("settingsForm");
+    const settingsCancel = document.getElementById("settingsCancel");
+    const paragraphGapInput = document.getElementById("paragraphGapInput");
+    const phoneUrl = document.getElementById("phoneUrl");
+    let paragraphGapSeconds = Number(localStorage.getItem("paragraphGapSeconds") || 5.0);
+    let showTimestamps = localStorage.getItem("showTimestamps") !== "false";
+    let showDates = localStorage.getItem("showDates") !== "false";
+
+    let items = [];
+    let visibleIds = null;
+    let searchStarts = new Map();
+    let currentId = null;
+    let currentItem = null;
+    let words = [];
+    let activeIndex = -1;
+    let currentTranscript = null;
+    let pollTimer = null;
+    let searchTimer = null;
+    const JOB_POLL_MS = 1000;
+
+    function displayTitle(itemOrText) {
+      const text = typeof itemOrText === "string"
+        ? itemOrText
+        : itemOrText.title || itemOrText.original_filename || itemOrText.id;
+      return String(text || "").toLowerCase();
+    }
+
+    function displayDate(item) {
+      return item && item.session_date ? item.session_date : "";
+    }
+
+    function setPlayerTitle(itemOrText) {
+      if (typeof itemOrText === "string") {
+        titleTextEl.textContent = itemOrText;
+        titleDateEl.textContent = "";
+        return;
+      }
+      titleTextEl.textContent = displayTitle(itemOrText);
+      titleDateEl.textContent = displayDate(itemOrText);
+    }
+
+    function fmtTime(seconds) {
+      if (!Number.isFinite(seconds)) return "";
+      const minutes = Math.floor(seconds / 60);
+      const secs = Math.floor(seconds % 60).toString().padStart(2, "0");
+      return `${minutes}:${secs}`;
+    }
+
+    function fmtSeconds(seconds) {
+      if (!Number.isFinite(seconds)) return "";
+      return `${seconds.toFixed(seconds < 10 ? 1 : 0)}s`;
+    }
+
+    function renderProgress(item) {
+      const progress = item.progress;
+      if (!progress) return item.status || "";
+      const elapsed = Math.max(0, Date.now() / 1000 - progress.started_at);
+      const phase = progress.phase || item.status || "processing";
+      const phaseText = phase.toLowerCase();
+      const percent = Number.isFinite(progress.percent) ? ` ${progress.percent.toFixed(1)}%` : "";
+      const lines = [`total wall time: ${fmtSeconds(elapsed)}`, `current: ${phaseText}${percent}`];
+      const order = ["Startup/import/model", "Silero VAD", "Transcription", "Alignment", "Output/postprocess"];
+      for (const name of order) {
+        const phaseInfo = progress.phases && progress.phases[name];
+        if (!phaseInfo) continue;
+        const seconds = Number.isFinite(phaseInfo.seconds)
+          ? phaseInfo.seconds
+          : phase === name
+            ? elapsed - phaseInfo.started_at + progress.started_at
+            : null;
+        if (Number.isFinite(seconds)) lines.push(`${name.toLowerCase()}: ${fmtSeconds(Math.max(0, seconds))}`);
+      }
+      return lines.join(" // ");
+    }
+
+    async function api(path, options) {
+      const response = await fetch(path, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || response.statusText);
+      return data;
+    }
+
+    function setSelectedItem(item) {
+      currentItem = item;
+      actionsEl.classList.toggle("visible", Boolean(item));
+    }
+
+    function setMobileScreen(screen) {
+      document.body.dataset.mobileScreen = screen;
+      mobileLibraryButton.classList.toggle("active", screen === "library");
+      mobileTranscriptButton.classList.toggle("active", screen === "transcript");
+    }
+
+    async function loadItems() {
+      const data = await api("/api/items");
+      items = data.items || [];
+      renderItems();
+      const hasActiveJobs = items.some((item) => item.status === "queued" || item.status === "processing");
+      if (hasActiveJobs && !pollTimer) pollTimer = setInterval(loadItems, JOB_POLL_MS);
+      if (!hasActiveJobs && pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    function renderItems() {
+      itemsEl.textContent = "";
+      const shownItems = visibleIds ? items.filter((item) => visibleIds.has(item.id)) : items;
+      for (const item of shownItems) {
+        const button = document.createElement("button");
+        button.className = "item" + (item.id === currentId ? " active" : "");
+        button.innerHTML = `
+          <span class="item-date"></span>
+          <span class="item-title"></span>
+        `;
+        const dateEl = button.querySelector(".item-date");
+        dateEl.textContent = displayDate(item);
+        dateEl.classList.toggle("hidden", !showDates || !dateEl.textContent);
+        button.querySelector(".item-title").textContent = displayTitle(item);
+        button.addEventListener("click", () => {
+          setMobileScreen("transcript");
+          loadItem(item.id, searchStarts.get(item.id));
+        });
+        itemsEl.appendChild(button);
+      }
+      if (!shownItems.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = searchInput.value.trim() ? "no matching audio." : "no audio yet.";
+        itemsEl.appendChild(empty);
+      }
+      updateDateVisibility();
+    }
+
+    function updateDateVisibility() {
+      dateToggleButton.textContent = showDates ? "[ hide dates ]" : "[ show dates ]";
+      for (const date of itemsEl.querySelectorAll(".item-date")) {
+        date.classList.toggle("hidden", !showDates || !date.textContent);
+      }
+    }
+
+    async function uploadFile(file) {
+      const ext = file.name.toLowerCase().split(".").pop();
+      if (!["m4a", "mp3"].includes(ext)) {
+        uploadStatus.innerHTML = '<span class="error">only .m4a and .mp3 files are accepted.</span>';
+        return;
+      }
+
+      const form = new FormData();
+      form.append("audio", file);
+      uploadStatus.textContent = `uploading ${file.name.toLowerCase()}...`;
+      try {
+        const data = await api("/api/upload", { method: "POST", body: form });
+        uploadStatus.textContent = `queued ${file.name.toLowerCase()}`;
+        currentId = data.id;
+        await loadItems();
+        setMobileScreen("transcript");
+        showJob(data.id);
+      } catch (error) {
+        uploadStatus.innerHTML = `<span class="error">${error.message}</span>`;
+      }
+    }
+
+    async function showJob(id) {
+      if (currentId !== id) return;
+      const item = await api(`/api/items/${encodeURIComponent(id)}`);
+      if (currentId !== id) return;
+      setSelectedItem(item);
+      setPlayerTitle(item);
+      detailEl.textContent = item.error || renderProgress(item);
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      audio.hidden = true;
+      transcriptEl.className = "empty";
+      transcriptEl.textContent = item.status === "completed" ? "ready." : "transcribing...";
+      if (item.status === "completed") loadItem(id);
+      else setTimeout(() => showJob(id), JOB_POLL_MS);
+    }
+
+    async function loadItem(id, startAt) {
+      currentId = id;
+      renderItems();
+      const item = await api(`/api/items/${encodeURIComponent(id)}`);
+      setSelectedItem(item);
+      if (item.status !== "completed") {
+        showJob(id);
+        return;
+      }
+      const transcript = await api(item.raw_transcript_url || item.transcript_url);
+      currentTranscript = transcript;
+      setPlayerTitle(item);
+      detailEl.textContent = "";
+      audio.hidden = false;
+      audio.src = item.audio_url;
+      renderTranscript(transcript.word_segments || []);
+      updateHighlight();
+      if (Number.isFinite(startAt)) {
+        audio.addEventListener("loadedmetadata", () => {
+          audio.currentTime = startAt;
+          updateHighlight();
+          audio.play().catch(() => {});
+        }, { once: true });
+      }
+    }
+
+    async function renameCurrentItem() {
+      if (!currentItem) return;
+      const title = prompt("rename", displayTitle(currentItem));
+      if (title === null) return;
+      const data = await api(`/api/items/${encodeURIComponent(currentItem.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      currentItem = data.item;
+      setPlayerTitle(currentItem);
+      await loadItems();
+    }
+
+    async function changeCurrentItemDate() {
+      if (!currentItem) return;
+      const sessionDate = prompt("date (YYYY-MM-DD)", displayDate(currentItem));
+      if (sessionDate === null) return;
+      const data = await api(`/api/items/${encodeURIComponent(currentItem.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_date: sessionDate }),
+      });
+      currentItem = data.item;
+      setPlayerTitle(currentItem);
+      await loadItems();
+    }
+
+    async function deleteCurrentItem() {
+      if (!currentItem) return;
+      if (!confirm(`delete "${displayTitle(currentItem)}"?`)) return;
+      await api(`/api/items/${encodeURIComponent(currentItem.id)}`, { method: "DELETE" });
+      currentId = null;
+      setSelectedItem(null);
+      audio.removeAttribute("src");
+      audio.load();
+      audio.hidden = true;
+      setPlayerTitle("choose a transcript");
+      detailEl.textContent = "";
+      transcriptEl.className = "empty";
+      transcriptEl.textContent = "upload audio or choose an existing transcript.";
+      await loadItems();
+    }
+
+    function transcriptTextWithLinebreaks() {
+      return Array.from(transcriptEl.querySelectorAll("p"))
+        .map((paragraph) => {
+          const text = Array.from(paragraph.querySelectorAll(".word"))
+            .map((word) => word.textContent)
+            .join("")
+            .trim();
+          if (!text) return "";
+          if (!showTimestamps) return text;
+          const start = Number(paragraph.dataset.start);
+          return Number.isFinite(start) ? `[${fmtTime(start)}] ${text}` : text;
+        })
+        .filter(Boolean)
+        .join("\n\n");
+    }
+
+    async function copyTranscript() {
+      const text = transcriptTextWithLinebreaks();
+      if (!text) return;
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.style.position = "fixed";
+        textarea.style.left = "-9999px";
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand("copy");
+        textarea.remove();
+      }
+      detailEl.textContent = "copied transcript";
+    }
+
+    function updateTimestampVisibility() {
+      timestampToggleButton.textContent = showTimestamps ? "[ hide timestamps ]" : "[ show timestamps ]";
+      for (const timestamp of transcriptEl.querySelectorAll(".timestamp")) {
+        timestamp.classList.toggle("hidden", !showTimestamps);
+      }
+    }
+
+    function createParagraph(start) {
+      const paragraph = document.createElement("p");
+      if (Number.isFinite(start)) {
+        paragraph.dataset.start = start;
+        const timestamp = document.createElement("span");
+        timestamp.className = "timestamp";
+        timestamp.textContent = `[${fmtTime(start)}]`;
+        timestamp.dataset.start = start;
+        paragraph.appendChild(timestamp);
+      }
+      transcriptEl.appendChild(paragraph);
+      return paragraph;
+    }
+
+    function renderTranscript(wordSegments) {
+      transcriptEl.className = "";
+      transcriptEl.textContent = "";
+      activeIndex = -1;
+      words = [];
+
+      const timedWords = wordSegments.filter((word) => Number.isFinite(word.start));
+      let paragraph = createParagraph(timedWords[0]?.start);
+      timedWords.forEach((word, index) => {
+        const previousWord = timedWords[index - 1];
+        const previousBoundary = Number.isFinite(previousWord?.end) ? previousWord.end : previousWord?.start;
+        if (previousWord && word.start - previousBoundary > paragraphGapSeconds) {
+          paragraph = createParagraph(word.start);
+        }
+        const span = document.createElement("span");
+        span.className = "word";
+        span.textContent = word.word + " ";
+        span.dataset.start = word.start;
+        span.dataset.end = word.end;
+        span.dataset.index = index;
+        paragraph.appendChild(span);
+        words.push(span);
+      });
+      updateTimestampVisibility();
+    }
+
+    function findActiveWord(time) {
+      let lo = 0;
+      let hi = words.length - 1;
+      let best = -1;
+      while (lo <= hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        const start = Number(words[mid].dataset.start);
+        if (time < start) {
+          hi = mid - 1;
+        } else {
+          best = mid;
+          lo = mid + 1;
+        }
+      }
+      return best;
+    }
+
+    function setActiveWord(nextIndex) {
+      if (nextIndex === activeIndex) return;
+      if (words[activeIndex]) {
+        words[activeIndex].classList.remove("active");
+        words[activeIndex].style.backgroundColor = "";
+        words[activeIndex].style.color = "";
+      }
+      if (words[nextIndex]) {
+        words[nextIndex].classList.add("active");
+        words[nextIndex].style.backgroundColor = "#e8ddff";
+        words[nextIndex].style.color = "black";
+        activeIndex = nextIndex;
+      } else {
+        activeIndex = -1;
+      }
+    }
+
+    function updateHighlight() {
+      setActiveWord(findActiveWord(audio.currentTime));
+    }
+
+    function scrollActiveWordIntoView() {
+      if (!words[activeIndex]) updateHighlight();
+      if (!words[activeIndex]) return;
+      words[activeIndex].scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+    }
+
+    async function runSearch(query) {
+      if (!query.trim()) {
+        visibleIds = null;
+        searchStarts = new Map();
+        renderItems();
+        return;
+      }
+      const data = await api(`/api/search?q=${encodeURIComponent(query)}`);
+      const results = data.results || [];
+      visibleIds = new Set(results.map((result) => result.id));
+      searchStarts = new Map();
+      for (const result of results) {
+        if (Number.isFinite(result.start)) searchStarts.set(result.id, result.start);
+      }
+      renderItems();
+    }
+
+    async function refreshServerInfo() {
+      phoneUrl.textContent = "loading...";
+      try {
+        const info = await api("/api/server-info");
+        phoneUrl.textContent = info.phone_url || "";
+      } catch (error) {
+        phoneUrl.textContent = "unavailable";
+      }
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        fileInput.click();
+      }
+    });
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files[0]) uploadFile(fileInput.files[0]);
+      fileInput.value = "";
+    });
+
+    for (const eventName of ["dragenter", "dragover"]) {
+      dropzone.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        dropzone.classList.add("dragging");
+      });
+    }
+
+    for (const eventName of ["dragleave", "drop"]) {
+      dropzone.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        dropzone.classList.remove("dragging");
+      });
+    }
+
+    dropzone.addEventListener("drop", (event) => {
+      const file = event.dataTransfer.files[0];
+      if (file) uploadFile(file);
+    });
+
+    searchInput.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => runSearch(searchInput.value), 250);
+    });
+
+    dateToggleButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      showDates = !showDates;
+      localStorage.setItem("showDates", String(showDates));
+      updateDateVisibility();
+    });
+
+    mobileLibraryButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      setMobileScreen("library");
+    });
+
+    mobileTranscriptButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      setMobileScreen("transcript");
+    });
+
+    renameButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      renameCurrentItem().catch((error) => alert(error.message));
+    });
+
+    changeDateButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      changeCurrentItemDate().catch((error) => alert(error.message));
+    });
+
+    deleteButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      deleteCurrentItem().catch((error) => alert(error.message));
+    });
+
+    copyButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      copyTranscript().catch((error) => alert(error.message));
+    });
+
+    timestampToggleButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      showTimestamps = !showTimestamps;
+      localStorage.setItem("showTimestamps", String(showTimestamps));
+      updateTimestampVisibility();
+    });
+
+    document.addEventListener("keydown", (event) => {
+      const target = event.target;
+      const isTyping = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+      if (isTyping) return;
+      if (event.code === "Space") {
+        event.preventDefault();
+        if (!audio.src) return;
+        if (audio.paused) audio.play().catch(() => {});
+        else audio.pause();
+        return;
+      }
+      if (event.code === "KeyK") {
+        event.preventDefault();
+        scrollActiveWordIntoView();
+        return;
+      }
+      if (event.code !== "ArrowLeft" && event.code !== "ArrowRight") return;
+      event.preventDefault();
+      if (!audio.src) return;
+      const delta = event.code === "ArrowLeft" ? -5 : 5;
+      const duration = Number.isFinite(audio.duration) ? audio.duration : Infinity;
+      audio.currentTime = Math.min(duration, Math.max(0, audio.currentTime + delta));
+      updateHighlight();
+    });
+
+    audio.addEventListener("timeupdate", updateHighlight);
+    audio.addEventListener("seeked", updateHighlight);
+    audio.addEventListener("play", updateHighlight);
+    audio.addEventListener("playing", updateHighlight);
+    audio.addEventListener("loadedmetadata", updateHighlight);
+    setInterval(() => {
+      if (!audio.paused) updateHighlight();
+    }, 100);
+
+    transcriptEl.addEventListener("click", (event) => {
+      const timestampEl = event.target.closest(".timestamp");
+      if (timestampEl && transcriptEl.contains(timestampEl)) {
+        const start = Number(timestampEl.dataset.start);
+        if (!Number.isFinite(start)) return;
+        audio.currentTime = start;
+        audio.play().catch(() => {});
+        return;
+      }
+      const wordEl = event.target.closest(".word");
+      if (!wordEl || !transcriptEl.contains(wordEl)) return;
+      const index = Number(wordEl.dataset.index);
+      const start = Number(wordEl.dataset.start);
+      if (!Number.isFinite(index) || !Number.isFinite(start)) return;
+      setActiveWord(index);
+      audio.currentTime = start;
+      audio.play().catch(() => {});
+    });
+
+    settingsButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      paragraphGapInput.value = paragraphGapSeconds;
+      refreshServerInfo();
+      settingsDialog.showModal();
+    });
+
+    settingsCancel.addEventListener("click", () => settingsDialog.close());
+
+    settingsForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const nextValue = Number(paragraphGapInput.value);
+      if (Number.isFinite(nextValue) && nextValue >= 0) {
+        paragraphGapSeconds = nextValue;
+        localStorage.setItem("paragraphGapSeconds", String(paragraphGapSeconds));
+        if (currentTranscript) {
+          renderTranscript(currentTranscript.word_segments || []);
+        }
+      }
+      settingsDialog.close();
+    });
+
+    loadItems();
+  </script>
+</body>
+</html>
