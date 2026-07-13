@@ -224,6 +224,7 @@
 
     async function loadItem(id, startAt) {
       currentId = id;
+      location.hash = id;
       renderItems();
       const item = items.find((i) => i.id === id);
       if (!item) return;
@@ -487,7 +488,15 @@
       settingsDialog.close();
     });
 
-    loadItems();
+    window.addEventListener("hashchange", () => {
+      const id = location.hash.slice(1);
+      if (id && items.find((i) => i.id === id)) loadItem(id);
+    });
+
+    loadItems().then(() => {
+      const id = location.hash.slice(1);
+      if (id && items.find((i) => i.id === id)) loadItem(id);
+    });
   </script>
 </body>
 </html>
